@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>현클럽 회비 납부 현황</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* 레이아웃: 이름 검색 → 회원 한 줄씩(상태 · 어디까지 냈나 · 다음 낼 달 · 최근 12개월 칸) */
+:root{
+  --bg:#f6f7f4; --panel:#ffffff; --ink:#18211d; --muted:#66706a; --line:#dfe3dc;
+  --paid:#1f7a4d; --paid-soft:#dcefe3;
+  --pre:#2f6fb3; --pre-soft:#d9e7f6; --pre-ink:#163a63;
+  --due:#c4472d; --due-soft:#fbe6e1;
+  --exempt:#9aa29c; --exempt-soft:#eceeea;
+  --f-body:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
+  --f-num:"Space Grotesk","Noto Sans KR",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#121614; --panel:#1a201d; --ink:#e7ece8; --muted:#9aa59e; --line:#2c3430;
+  --paid:#3aa56f; --paid-soft:#1d3327;
+  --pre:#5b9be0; --pre-soft:#1f3350; --pre-ink:#cfe2f7;
+  --due:#ef7b62; --due-soft:#3a221d;
+  --exempt:#6f7872; --exempt-soft:#252b28; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#121614; --panel:#1a201d; --ink:#e7ece8; --muted:#9aa59e; --line:#2c3430;
+  --paid:#3aa56f; --paid-soft:#1d3327;
+  --pre:#5b9be0; --pre-soft:#1f3350; --pre-ink:#cfe2f7;
+  --due:#ef7b62; --due-soft:#3a221d;
+  --exempt:#6f7872; --exempt-soft:#252b28; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-.01em}
+.asof{color:var(--muted);font-size:.85rem}
+.sum{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.9rem}
+.sum b{font-family:var(--f-num);font-size:1.05rem}
+.sum .d{color:var(--due)}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input{flex:1 1 180px;min-width:0;font:inherit;font-size:1rem;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+.tools button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 14px;cursor:pointer}
+.tools button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools :focus-visible{outline:2px solid var(--pre);outline-offset:2px}
+
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sq{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+.list{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;align-items:center}
+.row + .row{border-top:1px solid var(--line)}
+.who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.who b{font-size:1.05rem}
+.tag{font-size:.7rem;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.pill{font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--paid-soft);color:var(--paid)}
+.pill.pre{background:var(--pre-soft);color:var(--pre-ink)}
+.pill.due{background:var(--due-soft);color:var(--due)}
+.pill.ex{background:var(--exempt-soft);color:var(--muted)}
+.facts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:2px 18px;font-size:.92rem}
+.facts .k{color:var(--muted);margin-right:6px}
+.facts .v{font-weight:700}
+.facts .v.due{color:var(--due)}
+.strip{grid-column:1 / -1;display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px;max-width:520px}
+.m.ny::before{content:"27년";position:absolute;top:-15px;left:0;font-size:.6rem;color:var(--muted);white-space:nowrap}
+.strip{margin-top:12px}
+.m{position:relative;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--f-num);font-size:.68rem;color:var(--muted);background:transparent;border:1px dashed var(--line)}
+.m.p{background:var(--paid);border:none;color:#fff}
+.m.a{background:var(--pre);border:none;color:#fff}
+.m.u{background:var(--due-soft);border:1.5px solid var(--due);color:var(--due);font-weight:700}
+.m.e{background:var(--exempt-soft);border:1px solid var(--exempt)}
+.m.y{position:relative}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+.note{color:var(--muted);font-size:.8rem}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div>
+    <h1>현클럽 회비 납부 현황</h1>
+    <div class="asof">2026년 12월 10일 기준 · 회비는 매월 4일 납부</div>
+  </div>
+
+  <div class="sum" id="sum"></div>
+
+  <div class="tools">
+    <input id="q" type="search" placeholder="이름으로 찾기" aria-label="이름으로 찾기" autocomplete="off">
+    <button type="button" id="f-all" data-f="all" aria-pressed="true">전체</button>
+    <button type="button" id="f-due" data-f="due" aria-pressed="false">미납만</button>
+  </div>
+
+  <div class="legend" aria-label="칸 색 설명">
+    <span><i class="sq" style="background:var(--paid)"></i>납부</span>
+    <span><i class="sq" style="background:var(--pre)"></i>선납</span>
+    <span><i class="sq" style="background:var(--due-soft);border:1.5px solid var(--due)"></i>미납</span>
+    <span><i class="sq" style="background:var(--exempt-soft);border:1px solid var(--exempt)"></i>면제</span>  </div>
+
+  <div class="list" id="list"></div>
+  <div class="note">회비 문의는 총무에게 해 주세요.</div>
+</div>
+
+<script>
+// 번호|이름|상태|2026-01 … 2027-02 (14칸)|선납 기간
+// 칸: P=납부 A=사전납부 U=미납 E=면제, 숫자=천 원, @MMDD=입금일(표시 안 함), -=기록 없음
+const RAW = `1|양승일|활동|A35 A35 P35@0304 A35 A35 P35@0529 A35 A35 P35@0909 A35 A35 U35 - -|2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
+2|우수문|활동|P40 P40 P40@0304 P40@0415 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1102 P40@1201 - -|
+3|정혜희|활동|P40 A40 E0@0307 E0 E0 E0 E0@0718 E0 E0 E0 E0 P40@1210 - -|2026-01~2026-03
+4|임자현|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
+5|신명식|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0702 P40@0806 P40@0901 P40@1002 P40@1101 U40 - -|
+7|강봉석|활동|P40 A40 A40 A40@0422 A40 A40 P40@0727 A40 A40 P40@1101 A40 U40 - -|2026-11;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
+8|정혜림|활동|P40 P40 P40@0311 P40@0415 P40@0513 P40@0608 P40@0718 P40@0810 P40@0907 P40@1011 P40@1120 U40 - -|
+10|이윤정|활동|P40 A40 A40 A40@0410 A40 A40 P40@0701 A40 A40 P40@1016 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
+11|송민숙|활동|P40 P40 P40@0310 P40@0406 P40@0512 P40@0608 P40@0714 P40@0830 P40@0914 P40@1031 P40@1117 U40 - -|
+12|이만|활동|A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-01~2026-12
+13|서명원|활동|P40 P40 P40@0318 P40@0419 P40@0519 P40@0626 P40@0725 P40@0830 P40@0928 P40@1101 P40@1126 U40 - -|
+14|차장환|활동|P40 P40 P40@0316 P40@0421 P40@0519 P40@0604 P40@0727 P40@0825 P40@0928 P40@1031 P40@1125 U40 - -|
+15|이영호|활동|P40 A40 A40 A40@0401 A40 A40 P40@0703 A40 A40 P40@1002 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
+16|신삼용|활동|P40 A40 A40 A40@0331 A40 A40 P40@0711 A40 A40 P40@1006 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
+17|김경태|활동|A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 U40 - -|2025-12~2026-11
+18|박성민|활동|A40 A40 P40@0307 A40 A40 P40@0625 A40 A40 P40@0928 A40 A40 P40@1201 A40 A40|2026-12~2027-02;2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
+21|박현정|활동|P40 P40 P40@0316 P40@0415 P20@0526 P20@0608 P20@0830 P20@0830 P20@0929 P40@1031 P40@1130 U40 - -|
+22|김경희|활동|A35 A35 P35@0304 A35 A35 P35@0529 A35 A35 P35@0909 A35 A35 U35 - -|2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
+23|정영근|활동|P40 P40 P40@0316 P40@0415 P40@0519 P40@0604 P40@0701 P40@0830 P40@0921 P40@1018 P40@1130 U40 - -|
+24|박대우|활동|P40 A40 A40 A40@0403 A40 A40 P40@0714 A40 A40 P40@1006 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
+25|이영기|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
+27|황의선|활동|P40 P40 P40@0310 P40@0419 P40@0504 P40@0604 P40@0701 P40@0806 P40@0901 P40@1002 P40@1102 P40@1201 - -|
+28|김성은|활동|P40 A40 A40 A40 P40@0504 A40 P40@0701 P40@0801 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-06;2026-04;2026-03;2026-01~2026-03
+29|김진영|활동|A40 P40 P40@0317 P40@0403 P40@0512 P40@0613 P40@0722 P40@0828 P40@0921 P40@1031 P40@1125 U40 - -|2025-12~2026-01
+30|성기수|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
+32|김영선|활동|P35 P35 P35@0304 P35@0415 P35@0506 P35@0604 P35@0711 P35@0810 P35@0914 P35@1012 P35@1120 P35@1204 - -|
+33|이봉교|활동|P35 P35 P35@0304 P35@0415 P35@0506 P35@0604 P35@0711 P35@0810 P35@0914 P35@1012 P35@1120 P35@1204 - -|
+34|송민곤|활동|P40 P40 P40@0304 P40@0419 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-08;2026-07;2026-06;2026-04~2026-05
+35|강경덕|활동|P40 P40@0228 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1202 - -|
+36|전찬수|활동|P40 A40 P40@0307 A40 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-01~2026-12
+39|서동수|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0703 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
+40|전찬경|활동|P40 P40 P40@0307 P40@0415 P40@0513 P40@0613 P40@0711 P40@0817 P40@0914 P40@1018 P40@1125 P40@1207 - -|2026-03
+41|김성준|활동|P40 P40 P40@0304 P40@0415 P40@0504 P40@0626 P40@0701 A40 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-08
+42|김석근|활동|P40 P40 P40@0307 P40@0403 P40@0506 P40@0608 P40@0711 P40@0810 P40@0907 P40@1002 P40@1102 P40@1201 - -|2026-03
+43|양대승|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0909 P40@1002 P40@1126 P40@1201 - -|
+44|채영수|활동|E0 E0@0228 E0@0307 P40@0403 P40@0504 P40@0604 P40@0703 P40@0806 P40@0907 P40@1031 P40@1110 E0 - -|
+45|이재호|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
+46|김덕희|휴면|P40 P40 P40@0312 P20@0415 P20@0504 P20@0604 P20@0702 P20@0810 P20@0909 P20@1006 P20@1103 P10@1201 A10 -|2026-12~2027-01
+47|박태민|활동|P40 P40 P40@0304 P40@0406 P40@0504 P40@0604 P40@0705 P40@0806 P40@0907 P40@1031 P40@1106 P40@1201 - -|
+48|박진관|활동|P50 P50 P40@0304 P40@0403 P40@0430 A40 A40@0627 A40 A40 A40 A40 A40 - -|2026-07~2026-12;2026-06~2026-12;2026-05~2026-06
+49|이정우|활동|- - - - P40@0504 P40@0613 P40@0722 P40@0812 P40@0927 P40@1006 P40@1102 U40 - -|
+50|OH ALEX|활동|- - - - - P40@0601 P40@0711 P40@0806 P40@0909 P40@1002 P40@1102 P40@1201 - -|
+51|홍준서|활동|- - - - - - P40@0701 P40@0828 P40@0929 P40@1031 P40@1126 U40 - -|
+52|박영조|활동|- - - - - - - P40@0813 P40@0901 P40@1002 P40@1102 P40@1201 - -|
+53|이민영|활동|- - - - - - - - - - P40@1103 P40@1201 - -|`;
+
+const MONTHS = [];
+for (let y = 2026, m = 1; y < 2028;) { MONTHS.push(`${y}-${String(m).padStart(2,'0')}`); if (++m > 12) { m = 1; y++; } }
+const NOW = '2026-12';
+const NOW_I = MONTHS.indexOf(NOW);
+const STRIP_FROM = MONTHS.indexOf('2026-11');           // 칸은 26년 11월 ~ 27년 12월
+const FAMILY = new Set(['김영선','이봉교','양승일','김경희']);
+
+const mo = ym => `${+ym.slice(5)}월`;
+const ymKo = ym => ym.slice(0,4) === NOW.slice(0,4) ? mo(ym) : `${ym.slice(2,4)}년 ${mo(ym)}`;
+const nextYm = ym => { let y = +ym.slice(0,4), m = +ym.slice(5) + 1; if (m > 12) { m = 1; y++; } return `${y}-${String(m).padStart(2,'0')}`; };
+const inRange = (ym, r) => { const [a,b] = r.split('~'); return a <= ym && ym <= (b || a); };
+
+const members = RAW.trim().split('\n').map(line => {
+  const [no, name, status, cellStr, rangeStr] = line.split('|');
+  const ranges = (rangeStr || '').split(';').filter(Boolean);
+  const toks = cellStr.split(' ');
+  const cells = MONTHS.map((ym, i) => {
+    const tok = toks[i];
+    if (!tok || tok === '-') return null;
+    const s = tok[0];
+    const pre = s === 'A' || (s === 'P' && ranges.some(r => inRange(ym, r)));
+    return { s, ym, pre };
+  });
+  // 어디까지 냈나: 처음 미납 칸 바로 앞까지, 미납이 없으면 마지막 기록 칸까지
+  let through = null, firstDue = null, dueCount = 0;
+  for (const c of cells) {
+    if (!c) continue;
+    if (c.s === 'U') { if (!firstDue) firstDue = c.ym; dueCount++; continue; }
+    if (!firstDue) through = c.ym;
+  }
+  const exempt = cells[NOW_I] && cells[NOW_I].s === 'E';
+  const next = firstDue || (through ? nextYm(through) : NOW);
+  let state;
+  if (exempt) state = 'ex';
+  else if (next <= NOW) state = 'due';
+  else if (next > nextYm(NOW)) state = 'pre';
+  else state = 'ok';
+  return { no:+no, name, status, cells, through, next, dueCount, state, family:FAMILY.has(name) };
+}).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+
+// ── 요약 ──
+const c = st => members.filter(m => m.state === st).length;
+document.getElementById('sum').innerHTML =
+  `<span>12월분 완료 <b>${c('ok') + c('pre')}</b>명</span>` +
+  `<span>그중 내년까지 선납 <b>${c('pre')}</b>명</span>` +
+  `<span class="d">12월분 미납 <b>${c('due')}</b>명</span>` +
+  (c('ex') ? `<span>면제 <b>${c('ex')}</b>명</span>` : '');
+
+// ── 회원 줄 ──
+const PILL = { ok:['ok','12월분 완료'], pre:['pre','선납 중'], due:['due','미납'], ex:['ex','면제'] };
+function rowHtml(m){
+  const [cls, label] = PILL[m.state];
+  let tags = '';
+  if (m.family) tags += '<span class="tag">가족</span>';
+  if (m.status === '휴면') tags += '<span class="tag">휴회</span>';
+  if (m.name === '채영수') tags += '<span class="tag">총무</span>';
+  let facts;
+  if (m.state === 'ex') {
+    facts = `<span><span class="k">회비</span><span class="v">면제${m.name === '채영수' ? ' (총무, 12월부터)' : ''}</span></span>`;
+  } else if (m.state === 'due') {
+    const txt = m.dueCount > 1 ? `${ymKo(m.next)}분부터 ${m.dueCount}개월` : `${ymKo(m.next)}분`;
+    facts = `<span><span class="k">내야 할 회비</span><span class="v due">${txt}</span></span>`;
+  } else {
+    const next = `<span><span class="k">다음 납부</span><span class="v">${ymKo(m.next)}분 (${mo(m.next)} 4일)</span></span>`;
+    facts = m.state === 'pre'
+      ? `<span><span class="k">선납</span><span class="v">${ymKo(m.through)}분까지</span></span>` + next
+      : next;
+  }
+  const strip = MONTHS.slice(STRIP_FROM).map((ym, k) => {
+    const cell = m.cells[STRIP_FROM + k];
+    const cl = !cell ? '' : cell.s === 'U' ? 'u' : cell.s === 'E' ? 'e' : cell.pre ? 'a' : 'p';
+    const st = !cell ? '기록 없음' : {u:'미납',e:'면제',a:'선납',p:'납부'}[cl];
+    return `<span class="m ${cl}${ym.endsWith('-01') ? ' ny' : ''}" title="${ymKo(ym)} ${st}">${+ym.slice(5)}</span>`;
+  }).join('');
+  return `<div class="row" data-name="${m.name.toLowerCase()}">
+    <div class="who"><b>${m.name}</b>${tags}</div>
+    <span class="pill ${cls}">${label}</span>
+    <div class="facts">${facts}</div>
+    <div class="strip" aria-label="${m.name} 최근 12개월">${strip}</div>
+  </div>`;
+}
+
+const list = document.getElementById('list');
+const q = document.getElementById('q');
+let filter = 'all';
+function render(){
+  const term = q.value.trim().toLowerCase().replace(/\s+/g,'');
+  const shown = members.filter(m =>
+    (filter === 'all' || m.state === 'due') &&
+    (!term || m.name.toLowerCase().replace(/\s+/g,'').includes(term)));
+  list.innerHTML = shown.length ? shown.map(rowHtml).join('') : '<div class="empty">찾는 회원이 없습니다</div>';
+  document.querySelectorAll('.tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === filter));
+}
+document.querySelectorAll('.tools button').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; render(); }));
+q.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
