@@ -8,7 +8,7 @@
 <title>현클럽 회비 납부 현황</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
-/* 레이아웃: 이름 검색 → 회원 한 줄씩(상태 · 어디까지 냈나 · 다음 낼 달 · 최근 12개월 칸) */
+/* 레이아웃: 이름 검색 → 회원 한 줄씩(이름 · 다음 낼 달 · 상태), 누르면 월별 칸이 펼쳐짐 */
 :root{
   --bg:#f6f7f4; --panel:#ffffff; --ink:#18211d; --muted:#66706a; --line:#dfe3dc;
   --paid:#1f7a4d; --paid-soft:#dcefe3;
@@ -53,8 +53,20 @@ h1{margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-.01em}
 .sq{width:12px;height:12px;border-radius:3px;display:inline-block}
 
 .list{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;align-items:center}
 .row + .row{border-top:1px solid var(--line)}
+.row summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;grid-template-areas:"who pill mark" "next pill mark";gap:0 10px;padding:9px 14px;align-items:center;cursor:pointer;list-style:none}
+.row summary::-webkit-details-marker{display:none}
+.row summary:focus-visible{outline:2px solid var(--pre);outline-offset:-2px;border-radius:12px}
+.row summary::after{content:"";grid-area:mark;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg);justify-self:center}
+.row[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.who{grid-area:who}
+.next{grid-area:next;font-size:.88rem}
+.next .k,.more .k{color:var(--muted);margin-right:6px}
+.next .v,.more .v{font-weight:700}
+.next .v.due{color:var(--due)}
+.row .pill{grid-area:pill}
+.more{padding:0 14px 14px;font-size:.88rem}
+@media (min-width:600px){.row summary{grid-template-columns:minmax(0,1fr) 230px 96px 12px;grid-template-areas:"who next pill mark"} .row .pill{justify-self:end}}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .who b{font-size:1.05rem}
 .tag{font-size:.7rem;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
@@ -62,20 +74,16 @@ h1{margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-.01em}
 .pill.ok{background:var(--paid-soft);color:var(--paid)}
 .pill.pre{background:var(--pre-soft);color:var(--pre-ink)}
 .pill.due{background:var(--due-soft);color:var(--due)}
+.pill.wait{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--muted)}
 .pill.ex{background:var(--exempt-soft);color:var(--muted)}
-.facts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:2px 18px;font-size:.92rem}
-.facts .k{color:var(--muted);margin-right:6px}
-.facts .v{font-weight:700}
-.facts .v.due{color:var(--due)}
-.strip{grid-column:1 / -1;display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px;max-width:520px}
-.m.ny::before{content:"27년";position:absolute;top:-15px;left:0;font-size:.6rem;color:var(--muted);white-space:nowrap}
-.strip{margin-top:12px}
+.strip{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px;max-width:520px}
+.m.ny::before{content:attr(data-y);position:absolute;top:-15px;left:0;font-size:.6rem;color:var(--muted);white-space:nowrap}
+.strip{margin-top:18px}
 .m{position:relative;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--f-num);font-size:.68rem;color:var(--muted);background:transparent;border:1px dashed var(--line)}
 .m.p{background:var(--paid);border:none;color:#fff}
 .m.a{background:var(--pre);border:none;color:#fff}
 .m.u{background:var(--due-soft);border:1.5px solid var(--due);color:var(--due);font-weight:700}
 .m.e{background:var(--exempt-soft);border:1px solid var(--exempt)}
-.m.y{position:relative}
 .empty{padding:24px;text-align:center;color:var(--muted)}
 .note{color:var(--muted);font-size:.8rem}
 </style>
@@ -85,7 +93,7 @@ h1{margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-.01em}
 <div class="wrap">
   <div>
     <h1>현클럽 회비 납부 현황</h1>
-    <div class="asof">2026년 12월 22일 기준 · 회비는 매월 4일 납부</div>
+    <div class="asof" id="asof"></div>
   </div>
 
   <div class="sum" id="sum"></div>
@@ -98,159 +106,151 @@ h1{margin:0;font-size:1.55rem;font-weight:900;letter-spacing:-.01em}
 
   <div class="legend" aria-label="칸 색 설명">
     <span><i class="sq" style="background:var(--paid)"></i>납부</span>
-    <span><i class="sq" style="background:var(--pre)"></i>선납</span>
+    <span><i class="sq" style="background:var(--pre)"></i>미리 낸 달</span>
     <span><i class="sq" style="background:var(--due-soft);border:1.5px solid var(--due)"></i>미납</span>
-    <span><i class="sq" style="background:var(--exempt-soft);border:1px solid var(--exempt)"></i>면제</span>  </div>
+    <span><i class="sq" style="background:var(--exempt-soft);border:1px solid var(--exempt)"></i>면제</span>
+    <span>이름을 누르면 월별로 보입니다</span>
+  </div>
 
   <div class="list" id="list"></div>
   <div class="note">회비 문의는 총무에게 해 주세요.</div>
 </div>
 
 <script>
-// 번호|이름|상태|2026-01 … 2027-02 (14칸)|선납 기간
-// 칸: P=납부 A=사전납부 U=미납 E=면제, 숫자=천 원, @MMDD=입금일(표시 안 함), -=기록 없음
-const RAW = `1|양승일|활동|A35 A35 P35@0304 A35 A35 P35@0529 A35 A35 P35@0909 A35 A35 P35@1222 A35 A35|2026-12~2027-02;2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
-2|우수문|활동|P40 P40 P40@0304 P40@0415 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1102 P40@1201 - -|
-3|정혜희|활동|P40 A40 E0@0307 E0 E0 E0 E0@0718 E0 E0 E0 E0 P40@1210 P40@1210 A40|2027-01~2027-02;2026-01~2026-03
-4|임자현|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
-5|신명식|휴면|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0702 P40@0806 P40@0901 P40@1002 P40@1101 P10@1218 - -|
-7|강봉석|활동|P40 A40 A40 A40@0422 A40 A40 P40@0727 A40 A40 P40@1101 A40 U40 - -|2026-11;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
-8|정혜림|활동|P40 P40 P40@0311 P40@0415 P40@0513 P40@0608 P40@0718 P40@0810 P40@0907 P40@1011 P40@1120 P40@1210 - -|
-10|이윤정|활동|P40 A40 A40 A40@0410 A40 A40 P40@0701 A40 A40 P40@1016 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
-11|송민숙|활동|P40 P40 P40@0310 P40@0406 P40@0512 P40@0608 P40@0714 P40@0830 P40@0914 P40@1031 P40@1117 P40@1210 - -|
-12|이만|활동|A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-01~2026-12
-13|서명원|활동|P40 P40 P40@0318 P40@0419 P40@0519 P40@0626 P40@0725 P40@0830 P40@0928 P40@1101 P40@1126 U40 - -|
-14|차장환|활동|P40 P40 P40@0316 P40@0421 P40@0519 P40@0604 P40@0727 P40@0825 P40@0928 P40@1031 P40@1125 U40 - -|
-15|이영호|활동|P40 A40 A40 A40@0401 A40 A40 P40@0703 A40 A40 P40@1002 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
-16|신삼용|활동|P40 A40 A40 A40@0331 A40 A40 P40@0711 A40 A40 P40@1006 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
-17|김경태|활동|A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 A40 U40 - -|2025-12~2026-11
-18|박성민|활동|A40 A40 P40@0307 A40 A40 P40@0625 A40 A40 P40@0928 A40 A40 P40@1201 A40 A40|2026-12~2027-02;2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
-21|박현정|활동|P40 P40 P40@0316 P40@0415 P20@0526 P20@0608 P20@0830 P20@0830 P20@0929 P40@1031 P40@1130 P40@1222 - -|
-22|김경희|활동|A35 A35 P35@0304 A35 A35 P35@0529 A35 A35 P35@0909 A35 A35 P35@1222 A35 A35|2026-12~2027-02;2026-09~2026-11;2026-06~2026-08;2026-03~2026-05;2025-12~2026-02
-23|정영근|활동|P40 P40 P40@0316 P40@0415 P40@0519 P40@0604 P40@0701 P40@0830 P40@0921 P40@1018 P40@1130 U40 - -|
-24|박대우|활동|P40 A40 A40 A40@0403 A40 A40 P40@0714 A40 A40 P40@1006 A40 A40 - -|2026-10~2026-12;2026-07~2026-09;2026-04~2026-06;2026-01~2026-03
-25|이영기|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
-27|황의선|활동|P40 P40 P40@0310 P40@0419 P40@0504 P40@0604 P40@0701 P40@0806 P40@0901 P40@1002 P40@1102 P40@1201 - -|
-28|김성은|활동|P40 A40 A40 A40 P40@0504 A40 P40@0701 P40@0801 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-06;2026-04;2026-03;2026-01~2026-03
-29|김진영|활동|A40 P40 P40@0317 P40@0403 P40@0512 P40@0613 P40@0722 P40@0828 P40@0921 P40@1031 P40@1125 U40 - -|2025-12~2026-01
-30|성기수|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
-32|김영선|활동|P35 P35 P35@0304 P35@0415 P35@0506 P35@0604 P35@0711 P35@0810 P35@0914 P35@1012 P35@1120 P35@1204 - -|
-33|이봉교|활동|P35 P35 P35@0304 P35@0415 P35@0506 P35@0604 P35@0711 P35@0810 P35@0914 P35@1012 P35@1120 P35@1204 - -|
-34|송민곤|활동|P40 P40 P40@0304 P40@0419 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-08;2026-07;2026-06;2026-04~2026-05
-35|강경덕|활동|P40 P40@0228 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1202 - -|
-36|전찬수|활동|P40 A40 P40@0307 A40 A40 A40 A40 A40 A40 A40 A40 A40 - -|2026-01~2026-12
-39|서동수|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0703 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
-40|전찬경|활동|P40 P40 P40@0307 P40@0415 P40@0513 P40@0613 P40@0711 P40@0817 P40@0914 P40@1018 P40@1125 P40@1207 - -|2026-03
-41|김성준|활동|P40 P40 P40@0304 P40@0415 P40@0504 P40@0626 P40@0701 A40 A40 A40 A40 A40 - -|2026-12;2026-11;2026-10;2026-09;2026-08
-42|김석근|활동|P40 P40 P40@0307 P40@0403 P40@0506 P40@0608 P40@0711 P40@0810 P40@0907 P40@1002 P40@1102 P40@1201 - -|2026-03
-43|양대승|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0909 P40@1002 P40@1126 P40@1201 - -|
-44|채영수|활동|E0 E0@0228 E0@0307 P40@0403 P40@0504 P40@0604 P40@0703 P40@0806 P40@0907 P40@1031 P40@1110 E0 - -|
-45|이재호|활동|P40 P40 P40@0304 P40@0403 P40@0504 P40@0604 P40@0701 P40@0801 P40@0901 P40@1002 P40@1101 P40@1201 - -|
-46|김덕희|휴면|P40 P40 P40@0312 P20@0415 P20@0504 P20@0604 P20@0702 P20@0810 P20@0909 P20@1006 P20@1103 P10@1201 A10 -|2026-12~2027-01
-47|박태민|활동|P40 P40 P40@0304 P40@0406 P40@0504 P40@0604 P40@0705 P40@0806 P40@0907 P40@1031 P40@1106 P40@1201 - -|
-48|박진관|활동|P50 P50 P40@0304 P40@0403 P40@0430 A40 A40@0627 A40 A40 A40 A40 A40 - -|2026-07~2026-12;2026-06~2026-12;2026-05~2026-06
-49|이정우|활동|- - - - P40@0504 P40@0613 P40@0722 P40@0812 P40@0927 P40@1006 P40@1102 U40 - -|
-50|OH ALEX|활동|- - - - - P40@0601 P40@0711 P40@0806 P40@0909 P40@1002 P40@1102 P40@1201 - -|
-51|홍준서|활동|- - - - - - P40@0701 P40@0828 P40@0929 P40@1031 P40@1126 U40 - -|
-52|박영조|활동|- - - - - - - P40@0813 P40@0901 P40@1002 P40@1102 P40@1201 - -|
-53|이민영|활동|- - - - - - - - - - P40@1103 P40@1201 - -|`;
+// 화면에 쓰는 정보만 담음. 이름|표시|2026-11부터 한 달 한 글자: P=납부 U=미납 E=면제 -=아직 없음
+const ASOF = '2026-12-22';          // 통장 내역을 반영한 날
+const FROM = '2026-11';
+const DUE_DAY = 4;
+const DATA = `양승일|가족|PPPP
+우수문||PP--
+정혜희||EPPP
+임자현||PP--
+신명식|휴회|PP--
+강봉석||PU--
+정혜림||PP--
+이윤정||PP--
+송민숙||PP--
+이만||PP--
+서명원||PU--
+차장환||PU--
+이영호||PP--
+신삼용||PP--
+김경태||PU--
+박성민||PPPP
+박현정||PP--
+김경희|가족|PPPP
+정영근||PU--
+박대우||PP--
+이영기||PP--
+황의선||PP--
+김성은||PP--
+김진영||PU--
+성기수||PP--
+김영선|가족|PP--
+이봉교|가족|PP--
+송민곤||PP--
+강경덕||PP--
+전찬수||PP--
+서동수||PP--
+전찬경||PP--
+김성준||PP--
+김석근||PP--
+양대승||PP--
+채영수|총무|PE--
+이재호||PP--
+김덕희|휴회|PPP-
+박태민||PP--
+박진관||PP--
+이정우||PU--
+OH ALEX||PP--
+홍준서||PU--
+박영조||PP--
+이민영||PP--`;
 
-const MONTHS = [];
-for (let y = 2026, m = 1; y < 2028;) { MONTHS.push(`${y}-${String(m).padStart(2,'0')}`); if (++m > 12) { m = 1; y++; } }
-const NOW = '2026-12';
-const NOW_I = MONTHS.indexOf(NOW);
-const STRIP_FROM = MONTHS.indexOf('2026-11');           // 칸은 26년 11월 ~ 27년 12월
-const FAMILY = new Set(['김영선','이봉교','양승일','김경희']);
+// 오늘(한국 시간) 기준으로 이번 달이 정해짐
+const TODAY = new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Seoul' }).format(new Date());
+const NOW = (TODAY > ASOF ? TODAY : ASOF).slice(0,7);
 
+const add = (ym, n) => { const t = +ym.slice(0,4) * 12 + +ym.slice(5) - 1 + n; return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`; };
 const mo = ym => `${+ym.slice(5)}월`;
 const ymKo = ym => ym.slice(0,4) === NOW.slice(0,4) ? mo(ym) : `${ym.slice(2,4)}년 ${mo(ym)}`;
-const nextYm = ym => { let y = +ym.slice(0,4), m = +ym.slice(5) + 1; if (m > 12) { m = 1; y++; } return `${y}-${String(m).padStart(2,'0')}`; };
-const inRange = (ym, r) => { const [a,b] = r.split('~'); return a <= ym && ym <= (b || a); };
+// 납부일이 지난 뒤의 통장 내역까지 반영했을 때만 「미납」으로 봄
+const overdue = ym => ASOF > `${ym}-0${DUE_DAY}`;
+const beforeDue = TODAY <= `${NOW}-0${DUE_DAY}`;
 
-const members = RAW.trim().split('\n').map(line => {
-  const [no, name, status, cellStr, rangeStr] = line.split('|');
-  const ranges = (rangeStr || '').split(';').filter(Boolean);
-  const toks = cellStr.split(' ');
-  const cells = MONTHS.map((ym, i) => {
-    const tok = toks[i];
-    if (!tok || tok === '-') return null;
-    const s = tok[0];
-    const pre = s === 'A' || (s === 'P' && ranges.some(r => inRange(ym, r)));
-    return { s, ym, pre };
-  });
-  // 어디까지 냈나: 처음 미납 칸 바로 앞까지, 미납이 없으면 마지막 기록 칸까지
-  let through = null, firstDue = null, dueCount = 0;
-  for (const c of cells) {
-    if (!c) continue;
-    if (c.s === 'U') { if (!firstDue) firstDue = c.ym; dueCount++; continue; }
-    if (!firstDue) through = c.ym;
-  }
-  const exempt = cells[NOW_I] && cells[NOW_I].s === 'E';
-  const next = firstDue || (through ? nextYm(through) : NOW);
-  let state;
-  if (exempt) state = 'ex';
-  else if (next <= NOW) state = 'due';
-  else if (next > nextYm(NOW)) state = 'pre';
-  else state = 'ok';
-  return { no:+no, name, status, cells, through, next, dueCount, state, family:FAMILY.has(name) };
+const members = DATA.split('\n').map(line => {
+  const [name, tagStr, cells] = line.split('|');
+  const at = ym => { for (let i = 0, m = FROM; i < cells.length; i++, m = add(m, 1)) if (m === ym) return cells[i]; return '-'; };
+  const known = [...cells].filter(c => c !== '-');
+  const exempt = at(NOW) === 'E' || (at(NOW) === '-' && known[known.length - 1] === 'E');
+  const start = add(FROM, Math.max(0, [...cells].findIndex(c => c !== '-')));
+  const unpaid = [];
+  if (!exempt) for (let m = start; m <= NOW; m = add(m, 1)) if (!'PE'.includes(at(m))) unpaid.push(m);
+  const due = unpaid.filter(overdue);
+  let through = NOW;
+  if (!unpaid.length) while (at(add(through, 1)) === 'P') through = add(through, 1);
+  const state = exempt ? 'ex' : due.length ? 'due' : unpaid.length ? 'wait' : through > NOW ? 'pre' : 'ok';
+  return { name, tags: tagStr ? tagStr.split(',') : [], at, due, unpaid, through, state };
 }).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 
 // ── 요약 ──
+const [ay, am, ad] = ASOF.split('-').map(Number);
+document.getElementById('asof').textContent = `${ay}년 ${am}월 ${ad}일까지 입금 반영 · 회비는 매월 ${DUE_DAY}일 납부`;
 const c = st => members.filter(m => m.state === st).length;
+const WAIT = beforeDue ? '납부 예정' : '확인 전';
 document.getElementById('sum').innerHTML =
-  `<span>12월분 완료 <b>${c('ok') + c('pre')}</b>명</span>` +
-  `<span>그중 내년까지 선납 <b>${c('pre')}</b>명</span>` +
-  `<span class="d">12월분 미납 <b>${c('due')}</b>명</span>` +
+  `<span>${mo(NOW)}분 완료 <b>${c('ok') + c('pre')}</b>명</span>` +
+  (c('pre') ? `<span>그중 선납 <b>${c('pre')}</b>명</span>` : '') +
+  (c('wait') ? `<span>${WAIT} <b>${c('wait')}</b>명</span>` : '') +
+  (c('due') || !c('wait') ? `<span class="d">미납 <b>${c('due')}</b>명</span>` : '') +
   (c('ex') ? `<span>면제 <b>${c('ex')}</b>명</span>` : '');
 
 // ── 회원 줄 ──
-const PILL = { ok:['ok','12월분 완료'], pre:['pre','선납 중'], due:['due','미납'], ex:['ex','면제'] };
-function rowHtml(m){
-  const [cls, label] = PILL[m.state];
-  let tags = '';
-  if (m.family) tags += '<span class="tag">가족</span>';
-  if (m.status === '휴면') tags += '<span class="tag">휴회</span>';
-  if (m.name === '채영수') tags += '<span class="tag">총무</span>';
-  let facts;
-  if (m.state === 'ex') {
-    facts = `<span><span class="k">회비</span><span class="v">면제${m.name === '채영수' ? ' (총무, 12월부터)' : ''}</span></span>`;
-  } else if (m.state === 'due') {
-    const txt = m.dueCount > 1 ? `${ymKo(m.next)}분부터 ${m.dueCount}개월` : `${ymKo(m.next)}분`;
-    facts = `<span><span class="k">내야 할 회비</span><span class="v due">${txt}</span></span>`;
-  } else {
-    const next = `<span><span class="k">다음 납부</span><span class="v">${ymKo(m.next)}분 (${mo(m.next)} 4일)</span></span>`;
-    facts = m.state === 'pre'
-      ? `<span><span class="k">선납</span><span class="v">${ymKo(m.through)}분까지</span></span>` + next
-      : next;
+const STRIP = [];
+for (let m = add(NOW, -1); STRIP.length < 14; m = add(m, 1)) STRIP.push(m);
+const PILL = { ok:`${mo(NOW)}분 완료`, pre:'선납 중', wait:WAIT, due:'미납', ex:'면제' };
+function rowHtml(m, open){
+  let next, more = '';
+  if (m.state === 'ex') next = `<span class="k">회비</span><span class="v">면제</span>`;
+  else if (m.state === 'due') next = `<span class="k">내야 할 회비</span><span class="v due">${m.due.length > 1 ? `${ymKo(m.due[0])}분부터 ${m.due.length}개월` : `${ymKo(m.due[0])}분`}</span>`;
+  else {
+    const n = m.unpaid[0] || add(m.through, 1);
+    next = `<span class="k">다음 납부</span><span class="v">${ymKo(n)}분 (${mo(n)} ${DUE_DAY}일)</span>`;
+    if (m.state === 'pre') more = `<div><span class="k">선납</span><span class="v">${ymKo(m.through)}분까지</span></div>`;
   }
-  const strip = MONTHS.slice(STRIP_FROM).map((ym, k) => {
-    const cell = m.cells[STRIP_FROM + k];
-    const cl = !cell ? '' : cell.s === 'U' ? 'u' : cell.s === 'E' ? 'e' : cell.pre ? 'a' : 'p';
-    const st = !cell ? '기록 없음' : {u:'미납',e:'면제',a:'선납',p:'납부'}[cl];
-    return `<span class="m ${cl}${ym.endsWith('-01') ? ' ny' : ''}" title="${ymKo(ym)} ${st}">${+ym.slice(5)}</span>`;
+  const strip = STRIP.map((ym, k) => {
+    const s = m.at(ym), late = m.due.includes(ym);
+    const cl = late ? 'u' : s === 'E' ? 'e' : s === 'P' ? (ym > NOW ? 'a' : 'p') : '';
+    const st = { u:'미납', e:'면제', p:'납부', a:'미리 냄', '':'아직 없음' }[cl];
+    const jan = ym.endsWith('-01') && k ? ` ny" data-y="${ym.slice(2,4)}년` : '';
+    return `<span class="m ${cl}${jan}" title="${ymKo(ym)} ${st}">${+ym.slice(5)}</span>`;
   }).join('');
-  return `<div class="row" data-name="${m.name.toLowerCase()}">
-    <div class="who"><b>${m.name}</b>${tags}</div>
-    <span class="pill ${cls}">${label}</span>
-    <div class="facts">${facts}</div>
-    <div class="strip" aria-label="${m.name} 최근 12개월">${strip}</div>
-  </div>`;
+  return `<details class="row"${open ? ' open' : ''}>
+    <summary><span class="who"><b>${m.name}</b>${m.tags.map(t => `<span class="tag">${t}</span>`).join('')}</span>
+      <span class="next">${next}</span><span class="pill ${m.state}">${PILL[m.state]}</span></summary>
+    <div class="more">${more}<div class="strip" role="group" aria-label="${m.name} 월별 납부">${strip}</div></div>
+  </details>`;
 }
 
 const list = document.getElementById('list');
 const q = document.getElementById('q');
 let filter = 'all';
+if (c('wait')) document.getElementById('f-due').textContent = '아직 안 낸 회원';
 function render(){
-  const term = q.value.trim().toLowerCase().replace(/\s+/g,'');
+  const term = q.value.toLowerCase().replace(/\s+/g,'');
   const shown = members.filter(m =>
-    (filter === 'all' || m.state === 'due') &&
+    (filter === 'all' || m.state === 'due' || m.state === 'wait') &&
     (!term || m.name.toLowerCase().replace(/\s+/g,'').includes(term)));
-  list.innerHTML = shown.length ? shown.map(rowHtml).join('') : '<div class="empty">찾는 회원이 없습니다</div>';
+  // 이름을 찾아 한두 명만 남으면 바로 펼쳐 보임
+  const open = term && shown.length <= 2;
+  list.innerHTML = shown.length ? shown.map(m => rowHtml(m, open)).join('')
+    : `<div class="empty">${term ? '찾는 회원이 없습니다' : '모두 냈습니다'}</div>`;
   document.querySelectorAll('.tools button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === filter));
 }
 document.querySelectorAll('.tools button').forEach(b => b.addEventListener('click', () => { filter = b.dataset.f; render(); }));
 q.addEventListener('input', render);
 render();
 </script>
+
 </body>
 </html>
